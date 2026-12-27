@@ -1,0 +1,51 @@
+name: 사이트 올리기
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: 1_upload 폴더 정리
+        run: |
+          if [ -d 1_upload ]; then
+            cp -rn 1_upload/. . || true
+            git rm -rq 1_upload
+            git add -A
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -qm "Move site files to the top folder"
+            git push
+          fi
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: PPT 변환 도구와 한글 글꼴 설치
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends libreoffice-impress poppler-utils fonts-nanum fonts-noto-cjk
+      - run: pip install -r requirements.txt
+      - name: 책 페이지 만들기
+        run: python build.py
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5

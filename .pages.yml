@@ -13,6 +13,11 @@ media:
     extensions: [pptx]
     rename: safe
     maxsize: 20MB
+  - name: slides
+    label: 슬라이드 그림 (자동 생성)
+    input: files/slides
+    output: /files/slides
+    extensions: [jpg]
   - name: animations
     label: 애니메이션
     input: files/animations
@@ -47,10 +52,30 @@ components:
         fields:
           - name: file
             label: PPT 파일
-            description: pptx 파일만 됩니다. 각 슬라이드의 노트가 슬라이드 아래 설명글이 됩니다.
+            description: pptx 파일을 올리고 저장한 뒤 몇 분 기다렸다가 이 장을 다시 열면, 아래에 슬라이드별 설명 칸이 생깁니다.
             type: file
             required: true
             options: { media: ppt }
+          - name: slides
+            label: 슬라이드별 설명
+            description: 자동으로 만들어집니다. 직접 추가하지 말고 설명만 적어 주세요.
+            type: object
+            list:
+              collapsible: { collapsed: false, summary: '슬라이드 {index} {title}' }
+            fields:
+              - name: image
+                label: 슬라이드
+                type: image
+                readonly: true
+                options: { media: slides }
+              - name: text
+                label: 설명
+                type: rich-text
+                options: { media: images }
+              - { name: title, type: string, hidden: true }
+              - { name: note, type: text, hidden: true }
+              - { name: key, type: string, hidden: true }
+          - { name: converted, type: string, hidden: true }
       - name: text
         label: 글
         fields:

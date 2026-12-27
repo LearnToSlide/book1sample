@@ -1,0 +1,100 @@
+media:
+  - name: images
+    label: 그림
+    input: files/images
+    output: /files/images
+    categories: [image]
+    rename: safe
+    maxsize: 5MB
+  - name: ppt
+    label: PPT 파일
+    input: files/ppt
+    output: /files/ppt
+    extensions: [pptx]
+    rename: safe
+    maxsize: 20MB
+  - name: animations
+    label: 애니메이션
+    input: files/animations
+    output: /files/animations
+    extensions: [html]
+    rename: safe
+    maxsize: 2MB
+
+components:
+  chapter_title:
+    label: 장 제목
+    type: string
+    required: true
+  chapter_order:
+    label: 순서
+    description: 1장이면 1, 2장이면 2를 적습니다. 다른 장과 겹치지 않게 해 주세요.
+    type: number
+    required: true
+    options: { min: 0 }
+  chapter_draft:
+    label: 작성 중 (사이트에서 숨기기)
+    type: boolean
+    default: false
+  chapter_sections:
+    label: 내용
+    description: PPT, 글, 애니메이션을 원하는 순서로 추가합니다.
+    type: block
+    list: true
+    blocks:
+      - name: ppt
+        label: PPT
+        fields:
+          - name: file
+            label: PPT 파일
+            description: pptx 파일만 됩니다. 각 슬라이드의 노트가 슬라이드 아래 설명글이 됩니다.
+            type: file
+            required: true
+            options: { media: ppt }
+      - name: text
+        label: 글
+        fields:
+          - name: body
+            label: 글
+            type: rich-text
+            options: { media: images }
+      - name: animation
+        label: 애니메이션
+        fields:
+          - name: file
+            label: 애니메이션 파일
+            description: 애니메이션 틀로 만든 html 파일을 올립니다.
+            type: file
+            required: true
+            options: { media: animations }
+          - name: title
+            label: 애니메이션 제목
+            type: string
+            required: true
+
+content:
+  - name: chapters
+    label: 장
+    type: collection
+    path: content/chapters
+    filename: 'chapter{order}.md'
+    create: { label: 새 장 추가 }
+    view:
+      fields: [order, title, draft]
+      primary: title
+      sort: [order]
+      default: { sort: order, order: asc }
+    fields:
+      - { name: title, component: chapter_title }
+      - { name: order, component: chapter_order }
+      - { name: draft, component: chapter_draft }
+      - { name: sections, component: chapter_sections }
+  - name: book
+    label: 책 제목과 소개
+    type: file
+    path: content/book.yml
+    operations: { delete: false }
+    fields:
+      - { name: title, label: 책 제목, type: string, required: true }
+      - { name: description, label: 책 소개, type: text }
+      - { name: authors, label: 저자, type: string }

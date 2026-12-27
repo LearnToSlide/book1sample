@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>개념 애니메이션</title>
+<!--
+[AI에게: 이 파일을 고치는 규칙]
+1. "장면 시작"과 "장면 끝" 사이만 새로 쓴다. 나머지(재생기, 디자인, 도우미 함수)는 그대로 둔다.
+2. 완성된 HTML 파일 전체를 준다. 외부 라이브러리, 외부 이미지, 인터넷 연결을 쓰지 않는다.
+3. draw(ctx, t)는 시각 t(초)만 보고 그 순간의 화면 전체를 그린다.
+   이전 화면을 기억하는 변수, Math.random(), 타이머를 쓰지 않는다. 시간 막대를 어디로 옮겨도 맞게 보여야 한다.
+4. 화면 크기는 항상 가로 800, 세로 450이다. 모든 것을 가장자리에서 24 이상 안쪽에 둔다.
+5. 화면 속 글자는 짧은 이름표만, 크기는 26 이상. 설명 문장은 captions에 적는다.
+6. 글 상자와 화살표만 움직이지 말고, 개념을 보여 주는 구체적인 물건을 그린다.
+7. 숫자와 결과는 손으로 적지 말고 코드로 계산한다.
+8. 색은 C에 있는 것만 쓴다. C.focus(노랑)는 지금 봐야 할 곳에만 쓴다.
+9. 마지막 2초는 결과를 보여 주며 멈춰 있는다.
+-->
+<style>
+  :root { color-scheme: light; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #fff; color: #1f2933; font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }
+  main { max-width: 800px; margin: 0 auto; padding: 8px; }
+  canvas { display: block; width: 100%; aspect-ratio: 800 / 450; background: #f3f5f7; border-radius: 8px; }
+  .controls { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  button { min-width: 84px; min-height: 44px; border: 0; border-radius: 6px; background: #1d5fa8; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 3px solid #e0a100; outline-offset: 2px; }
+  input { flex: 1; min-width: 0; height: 44px; accent-color: #1d5fa8; }
+  output { min-width: 6.5em; text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
+  #caption { margin: 0; min-height: 3.2em; font-size: 17px; line-height: 1.6; word-break: keep-all; }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="stage" role="img"></canvas>
+  <div class="controls">
+    <button id="play" type="button">재생</button>
+    <input id="time" type="range" min="0" step="0.01" value="0" aria-label="재생 위치">
+    <output id="clock"></output>
+  </div>
+  <p id="caption"></p>
+</main>
+<script>
+// ── 색과 도우미 함수 (고치지 않음) ─────────────────────────
+const C = { ink: '#1f2933', soft: '#9aa7b4', paper: '#ffffff', main: '#1d5fa8', second: '#12806f', warn: '#c2412d', focus: '#f2b705' }
+const FONT = '"Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",sans-serif'
+const lerp = (a, b, p) => a + (b - a) * p
+// 시각 t가 a초에서 b초로 갈 때 0에서 1로 부드럽게 변하는 값
+const progress = (t, a, b) => { const p = Math.min(1, Math.max(0, (t - a) / (b - a))); return p * p * (3 - 2 * p) }
+function roundBox(ctx, x, y, w, h, fill, stroke, line = 3) {
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10)
+  if (fill) { ctx.fillStyle = fill; ctx.fill() }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = line; ctx.stroke() }
+}
+function label(ctx, text, x, y, size = 28, color = C.ink, align = 'center') {
+  ctx.font = `600 ${size}px ${FONT}`; ctx.fillStyle = color
+  ctx.textAlign = align; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y)
+}
+
+// ════════════ 장면 시작: 여기부터 새로 쓴다 ════════════
+// 예시: 버블 정렬 첫 바퀴에서 가장 큰 수가 맨 뒤로 가는 과정
+const numbers = [3, 5, 2, 4, 1]
+const START = 2, EACH = 3
+
+// 비교할 때마다 어떤 일이 생기는지 미리 계산한다
+const rounds = []
+const order = numbers.map((_, i) => i)
+for (let i = 0; i < numbers.length - 1; i++) {
+  const before = [...order]
+  const swap = numbers[order[i]] > numbers[order[i + 1]]
+  if (swap) [order[i], order[i + 1]] = [order[i + 1], order[i]]
+  rounds.push({ i, before, after: [...order], swap, left: numbers[before[i]], right: numbers[before[i + 1]] })
+}
+const END = START + rounds.length * EACH
+
+const SCENE = {
+  title: '버블 정렬의 첫 바퀴',
+  duration: END + 3,
+  captions: [
+    { at: 0, text: '숫자 카드 다섯 장을 작은 수부터 차례로 놓으려고 합니다.' },
+    ...rounds.map((r, n) => ({
+      at: START + n * EACH,
+      text: r.swap
+        ? `${r.left}와 ${r.right} 비교: 왼쪽이 더 크므로 자리를 바꿉니다.`
+        : `${r.left}와 ${r.right} 비교: 이미 순서가 맞으므로 그대로 둡니다.`,
+    })),
+    { at: END, text: `한 바퀴가 끝나면 가장 큰 수 ${Math.max(...numbers)}가 맨 뒤에 자리를 잡습니다.` },
+  ],
+  draw(ctx, t) {
+    const W = 104, H = 144, GAP = 28, Y = 160
+    const slotX = s => (800 - (numbers.length * W + (numbers.length - 1) * GAP)) / 2 + s * (W + GAP)
+    const n = Math.min(rounds.length - 1, Math.max(0, Math.floor((t - START) / EACH)))
+    const r = rounds[n], t0 = START + n * EACH
+    const comparing = t >= START && t < END
+    const move = r.swap ? progress(t, t0 + 1, t0 + 2.2) : 0
+
+    ctx.fillStyle = C.soft
+    ctx.fillRect(40, Y + H + 12, 720, 6)
+
+    numbers.forEach((value, card) => {
+      const from = r.before.indexOf(card), to = r.after.indexOf(card)
+      const active = comparing && (from === r.i || from === r.i + 1)
+      const arc = Math.sin(move * Math.PI) * (to > from ? -90 : to < from ? 60 : 0)
+      const x = lerp(slotX(from), slotX(to), move)
+      const done = t >= END && r.after.indexOf(card) === numbers.length - 1
+      roundBox(ctx, x, Y + arc, W, H, done ? C.second : C.paper, active ? C.focus : done ? C.second : C.main, active ? 8 : 4)
+      label(ctx, String(value), x + W / 2, Y + arc + H / 2, 64, done ? C.paper : C.ink)
+    })
+    if (t >= END) label(ctx, '자리 확정', slotX(numbers.length - 1) + W / 2, Y + H + 50, 26, C.second)
+  },
+}
+// ════════════ 장면 끝: 여기까지 새로 쓴다 ════════════
+
+// ── 재생기 (고치지 않음) ─────────────────────────────────
+const $ = id => document.getElementById(id)
+const canvas = $('stage'), ctx = canvas.getContext('2d')
+let now = 0, playing = false, last = 0
+document.title = SCENE.title
+canvas.setAttribute('aria-label', SCENE.title)
+$('time').max = SCENE.duration
+
+function render() {
+  const scale = canvas.width / 800
+  ctx.setTransform(scale, 0, 0, scale, 0, 0)
+  ctx.clearRect(0, 0, 800, 450)
+  ctx.save()
+  try { SCENE.draw(ctx, now) } catch (e) { playing = false; ctx.restore(); ctx.save(); label(ctx, '장면 오류: ' + e.message, 400, 225, 26, C.warn) }
+  ctx.restore()
+  const text = SCENE.captions.filter(c => c.at <= now).at(-1)?.text ?? ''
+  if ($('caption').textContent !== text) $('caption').textContent = text
+  $('time').value = now
+  $('clock').textContent = `${now.toFixed(0)} / ${SCENE.duration.toFixed(0)}초`
+  $('play').textContent = playing ? '멈춤' : now >= SCENE.duration ? '다시 보기' : '재생'
+}
+function tick(ms) {
+  if (!playing) return
+  now = Math.min(SCENE.duration, now + Math.min(0.1, (ms - last) / 1000)); last = ms
+  if (now >= SCENE.duration) playing = false
+  render()
+  if (playing) requestAnimationFrame(tick)
+}
+$('play').onclick = () => {
+  playing = !playing
+  if (playing) { if (now >= SCENE.duration) now = 0; last = performance.now(); requestAnimationFrame(tick) }
+  render()
+}
+$('time').oninput = e => { playing = false; now = Number(e.target.value); render() }
+new ResizeObserver(() => {
+  canvas.width = Math.round(canvas.clientWidth * Math.min(2, devicePixelRatio || 1))
+  canvas.height = Math.round(canvas.width * 450 / 800)
+  render()
+}).observe(canvas)
+// 책 페이지 안에 들어갔을 때 필요한 높이를 알려 준다
+new ResizeObserver(() => parent.postMessage({ animationHeight: document.querySelector('main').offsetHeight }, '*')).observe(document.querySelector('main'))
+</script>
+</body>
+</html>
